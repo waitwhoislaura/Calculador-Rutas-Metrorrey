@@ -5,7 +5,7 @@ from itertools import groupby
 from tkinter import ttk, messagebox
 from tkinter import font as tkfont
 
-from PIL import Image, ImageTk   # pip install pillow
+from PIL import Image, ImageTk # pip install pillow
 
 import main
 import conexiones
@@ -23,7 +23,7 @@ COLOR_LINEA = {"L1": "#ffcc00", "L2": "#5fd35f", "L3": "#c93535"}
 
 # ----------------------------- recursos ----------------------------------
 CARPETA_RECURSOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resources")
-ANCHO_MAPA = 500   # ancho (px) con el que se muestra el plano; el resto de tamaños se ajustan a él
+ANCHO_MAPA = 500 # ancho variable de la ventana, el alto se ajusta solo
 ALTO_LOGO = 36
 ALTO_ICONO = 14
 
@@ -46,7 +46,8 @@ PIXELES_MAPA = {
     "Los Ángeles": (1810, 670), "Hospital Metropolitano": (2100, 460),
 }
 
-guardados = {"Casa": None, "Trabajo": None, "Favoritos": None}  # atajos
+# atajos --> diccionario para guardar las estaciones importantes
+guardados = {"Casa": None, "Trabajo": None, "Favoritos": None} 
 
 ESTACIONES_ORDENADAS = sorted(ESTACIONES)
 
@@ -63,6 +64,7 @@ def normalizar(texto):
     texto = unicodedata.normalize("NFD", texto.lower().strip())
     return "".join(c for c in texto if unicodedata.category(c) != "Mn")
 
+# normalizar para las entradas del usuario para q sea facil buscar las coincidencias entre estaciones con el diccionario
 NORMALIZADAS = {normalizar(e): e for e in ESTACIONES_ORDENADAS} 
 
 def coincidencias(texto):
@@ -87,19 +89,15 @@ def tramos_de_ruta(ruta):
 ventana = tk.Tk()
 ventana.title("Navegador Metro Monterrey")
 ventana.resizable(False, False)
-ventana.option_add("*Background", BLANCO)   # fondo y color de texto por defecto de todos los widgets
+ventana.option_add("*Background", BLANCO)
 ventana.option_add("*Foreground", TEXTO)
 
-FUENTE = next((f for f in ("Consolas", "Menlo", "DejaVu Sans Mono", "Courier New")
-               if f in tkfont.families()), "Courier")
-
+FUENTE = next((f for f in ("Consolas", "DejaVu Sans Mono", "Courier New") if f in tkfont.families()), "Courier")
 
 def fuente(tamano, estilo="normal"):
     return (FUENTE, tamano, estilo)
 
-
 ventana.option_add("*TCombobox*Listbox.font", fuente(11))
-
 
 def cargar_imagen(nombre, ancho=None, alto=None):
     """Carga resources/<nombre>.png ajustada al ancho o al alto indicado.
@@ -112,47 +110,32 @@ def cargar_imagen(nombre, ancho=None, alto=None):
     img = img.resize((round(img.width * f), round(img.height * f)), Image.LANCZOS)
     return ImageTk.PhotoImage(img), f
 
-
 foto_mapa, ESCALA = cargar_imagen("mapa_metrorrey", ancho=ANCHO_MAPA)
 foto_logo, _ = cargar_imagen("logo_metrorrey", alto=ALTO_LOGO)
-
 
 def a_canvas(estacion):
     """Posición de la estación sobre el plano ya escalado."""
     x, y = PIXELES_MAPA[estacion]
     return x * ESCALA, y * ESCALA
 
-# --------------------------------------------------------------- estilos ttk
+# ----------------------------- estilos ttk ----------------------------------
 estilo = ttk.Style()
 estilo.theme_use("clam")
-estilo.configure("Metro.TCombobox", fieldbackground=BLANCO, background=BLANCO, foreground=TEXTO,
-                 arrowcolor=GRIS, padding=5, bordercolor=GRIS, lightcolor=BLANCO, darkcolor=BLANCO)
-estilo.map("Metro.TCombobox", bordercolor=[("focus", ROJO)])
-estilo.configure("Hint.Metro.TCombobox", foreground=GRIS)   # texto de ayuda
-
+estilo.configure("Metro.TCombobox", fieldbackground=BLANCO, background=BLANCO, foreground=TEXTO, arrowcolor=GRIS, padding=5, bordercolor=GRIS, lightcolor=BLANCO, darkcolor=BLANCO)
+estilo.map("Metro.TCombobox", bordercolor=[("focus", ROJO)]) 
 
 class CampoEstacion(ttk.Combobox):
-    """Desplegable editable con texto de ayuda y filtrado mientras se escribe.
-    Su get() devuelve '' mientras se muestra la ayuda, como un Entry vacío."""
+    """Desplegable editable que filtra las estaciones mientras se escribe."""
 
-    def __init__(self, master, ayuda, al_cambiar):
-        super().__init__(master, values=ESTACIONES_ORDENADAS, width=30, font=fuente(11))
-        self.ayuda = ayuda
+    def __init__(self, master, al_cambiar):
+        super().__init__(master, values=ESTACIONES_ORDENADAS, width=30, font=fuente(11), style="Metro.TCombobox")
         self.al_cambiar = al_cambiar
-        self.mostrar_ayuda()
-        self.bind("<FocusIn>", self.al_enfocar)
-        self.bind("<FocusOut>", lambda e: self.get() or self.mostrar_ayuda())
         self.bind("<KeyRelease>", self.filtrar)
         self.bind("<Return>", lambda e: al_cambiar())
         self.bind("<<ComboboxSelected>>", self.al_elegir)
 
     def get(self):
-        return "" if self.hay_ayuda else super().get().strip()
-
-    def mostrar_ayuda(self):
-        self.configure(style="Hint.Metro.TCombobox")
-        self.set(self.ayuda)
-        self.hay_ayuda = True
+        return super().get().strip()
 
     def fijar(self, texto):
         """Escribe un texto normal (no de ayuda) y restaura la lista completa."""
@@ -160,24 +143,19 @@ class CampoEstacion(ttk.Combobox):
         self.set(texto)
         self.hay_ayuda = False
 
-    def al_enfocar(self, evento):
-        if self.hay_ayuda:
-            self.fijar("")
-
     def filtrar(self, evento):
         if evento.keysym not in ("Return", "Tab", "Up", "Down", "Left", "Right", "Escape"):
             self.configure(values=coincidencias(self.get()) or ESTACIONES_ORDENADAS)
 
     def al_elegir(self, evento):
-        self.fijar(super().get())
+        self.fijar(self.get())
         self.selection_clear()
         self.al_cambiar()
 
-# ------------------------------------------------------------ cuadros de texto
+# ----------------------------- cuadros de texto ----------------------------------
 def crear_tarjeta(master):
     """Marco blanco con borde rojo."""
     return tk.Frame(master, highlightthickness=1, highlightbackground=ROJO)
-
 
 def crear_texto(master, alto):
     """Cuadro de texto de solo lectura con scroll y las etiquetas de formato usadas en la interfaz.
@@ -202,7 +180,6 @@ def crear_texto(master, alto):
     texto.tag_configure("suave", foreground=GRIS)
     return marco, texto
 
-
 def escribir(texto, partes):
     """Sustituye el contenido del cuadro por una lista de pares (cadena, etiqueta)."""
     texto.config(state="normal")
@@ -211,7 +188,7 @@ def escribir(texto, partes):
         texto.insert("end", cadena, etiqueta)
     texto.config(state="disabled")
 
-# ------------------------------------------------------------ búsqueda de ruta
+# ----------------------------- búsqueda de ruta ---------------------------------- 
 def obtener_ruta(event=None):
     """Acción del botón: valida lo escrito, calcula la ruta y la muestra."""
     texto_o, texto_d = entry_origen.get(), entry_destino.get()
@@ -228,7 +205,7 @@ def obtener_ruta(event=None):
     if origen == destino:
         mostrar_mensaje("El origen y el destino son la misma estación.")
         return
-    entry_origen.fijar(origen)      # se muestran los nombres oficiales
+    entry_origen.fijar(origen) #se vuelven a los nombres bien puestos (sin normalizar)
     entry_destino.fijar(destino)
 
     ruta = main.calculo_ruta(origen, destino)
@@ -238,10 +215,9 @@ def obtener_ruta(event=None):
     escribir_conexiones(texto_conex_destino, destino, "B", "destino")
     dibujar_ruta(ruta)
 
-# ------------------------------------------------------- mostrar el resultado
+# ----------------------------- mostrar el resultado ---------------------------------- 
 def mostrar_mensaje(texto):
     label_mensaje.config(text=texto)
-
 
 def mostrar_resultado(ruta, coste):
     """Rellena la tarjeta de resultado: tiempo, paradas, líneas y recorrido."""
@@ -264,7 +240,6 @@ def mostrar_resultado(ruta, coste):
                 partes.append((f"   ⇄ transbordo {tramos[i - 1]} → {tramos[i]}", "transbordo"))
     escribir(texto_ruta, partes)
 
-
 def escribir_conexiones(texto, estacion, marca, etiqueta):
     """Rellena una columna con las conexiones de Transmetro y bus urbano de la estación."""
     partes = [(f"{marca} ", etiqueta), (estacion, "negrita")]
@@ -272,7 +247,6 @@ def escribir_conexiones(texto, estacion, marca, etiqueta):
                           ("Bus urbano", conexiones.estaciones_bus(estacion))):
         partes += [(f"\n{titulo}: ", "suave"), (", ".join(lista) or "sin conexión", "")]
     escribir(texto, partes)
-
 
 def dibujar_ruta(ruta):
     """Dibuja la ruta sobre el plano: línea negra, puntos en las paradas y A / B en los extremos."""
@@ -285,7 +259,7 @@ def dibujar_ruta(ruta):
         canvas.create_oval(x - 10, y - 10, x + 10, y + 10, fill=TEXTO, outline=BLANCO, width=2, tags="ruta")
         canvas.create_text(x, y, text=letra, fill=BLANCO, font=fuente(9, "bold"), tags="ruta")
 
-# ---------------------------------------------------------------------- atajos
+# ----------------------------- atajos ---------------------------------- 
 def usar_atajo(nombre):
     """Casa / Trabajo / Favoritos: usa la estación guardada como destino.
     Si aún no hay ninguna, guarda el destino actualmente escrito."""
@@ -295,7 +269,6 @@ def usar_atajo(nombre):
         entry_destino.fijar(guardados[nombre])
         obtener_ruta()
 
-
 def guardar_atajo(nombre):
     destino = resolver_estacion(entry_destino.get())
     if destino is None:
@@ -303,7 +276,7 @@ def guardar_atajo(nombre):
     elif messagebox.askyesno(nombre, f"¿Guardar «{destino}» como {nombre}?"):
         guardados[nombre] = destino
 
-# ------------------------------------------------------------------ cabecera
+# ----------------------------- cabecera ---------------------------------- 
 cabecera = tk.Frame(ventana, height=56)
 cabecera.pack(fill="x")
 cabecera.pack_propagate(False)
@@ -311,7 +284,7 @@ tk.Label(cabecera, image=foto_logo).pack(side="left", padx=(24, 0))
 tk.Label(cabecera, text="Navegador Metro Monterrey", font=fuente(18, "bold"), fg=ROJO).pack(side="left", padx=24)
 tk.Frame(ventana, height=2, bg=ROJO).pack(fill="x")   # línea roja bajo la cabecera
 
-# ----------------------------------------------------------------- contenido
+# ----------------------------- contenido ---------------------------------- 
 contenido = tk.Frame(ventana)
 contenido.pack(padx=24, pady=14)
 
@@ -320,18 +293,18 @@ panel.grid(row=0, column=0, sticky="n")
 zona_mapa = tk.Frame(contenido)
 zona_mapa.grid(row=0, column=1, sticky="n", padx=(24, 0))
 
-# --- panel izquierdo: formulario
+# panel izquierdo --> formulario
 tk.Label(panel, text="Calculadora de rutas", font=fuente(16, "bold")).pack(anchor="w", pady=(0, 10))
 
 tk.Label(panel, text="Introduce la estación de origen:", font=fuente(10)).pack(anchor="w")
-entry_origen = CampoEstacion(panel, "ej. Talleres, Mitras...", obtener_ruta)
+entry_origen = CampoEstacion(panel, obtener_ruta)
 entry_origen.pack(anchor="w", pady=(3, 8))
 
 tk.Label(panel, text="Introduce la estación de destino:", font=fuente(10)).pack(anchor="w")
-entry_destino = CampoEstacion(panel, "ej. Regina, Exposición...", obtener_ruta)
+entry_destino = CampoEstacion(panel, obtener_ruta)
 entry_destino.pack(anchor="w", pady=(3, 12))
 
-# Botón "Obtener ruta" + atajos
+# botón de la ruta + atajos
 fila_botones = tk.Frame(panel)
 fila_botones.pack(fill="x")
 
@@ -341,7 +314,7 @@ boton_buscar.bind("<Button-1>", obtener_ruta)
 boton_buscar.bind("<Enter>", lambda e: boton_buscar.config(bg=ROJO_OSCURO))
 boton_buscar.bind("<Leave>", lambda e: boton_buscar.config(bg=ROJO))
 
-iconos_atajos = []   # referencias a las imágenes (si no, Tkinter las libera y no se ven)
+iconos_atajos = [] # referencias a las imágenes
 for nombre in guardados:
     icono, _ = cargar_imagen("icono_" + nombre.lower(), alto=ALTO_ICONO)
     iconos_atajos.append(icono)
@@ -349,8 +322,7 @@ for nombre in guardados:
                      cursor="hand2", highlightthickness=1, highlightbackground=ROJO)
     atajo.pack(side="left", padx=(8, 0))
     atajo.bind("<Button-1>", lambda e, n=nombre: usar_atajo(n))
-    atajo.bind("<Button-2>", lambda e, n=nombre: guardar_atajo(n))   # clic derecho en macOS
-    atajo.bind("<Button-3>", lambda e, n=nombre: guardar_atajo(n))   # clic derecho en Windows/Linux
+    atajo.bind("<Button-3>", lambda e, n=nombre: guardar_atajo(n)) 
 
 label_mensaje = tk.Label(panel, font=fuente(9), fg=ROJO, anchor="w", justify="left", wraplength=330)
 label_mensaje.pack(fill="x", pady=(6, 4))
@@ -366,13 +338,11 @@ estadisticas.pack(fill="x", padx=12)
 for c in range(3):
     estadisticas.columnconfigure(c, weight=1, uniform="est")
 
-
 def crear_estadistica(columna, titulo):
     valor = tk.Label(estadisticas, text="—", font=fuente(13, "bold"), fg=ROJO)
     valor.grid(row=0, column=columna)
     tk.Label(estadisticas, text=titulo, font=fuente(8), fg=GRIS).grid(row=1, column=columna)
     return valor
-
 
 valor_tiempo = crear_estadistica(0, "Tiempo")
 valor_paradas = crear_estadistica(1, "Paradas")
